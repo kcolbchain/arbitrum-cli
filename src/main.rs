@@ -1,4 +1,5 @@
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
+use serde_json::{json, Value};
 
 mod agent_deposit;
 mod commands;
@@ -160,8 +161,51 @@ async fn main() -> eyre::Result<()> {
             )
             .await?
         }
-        Commands::Info => commands::info(out_mode)?,
+        Commands::Info => commands::info(out_mode, subcommand_inventory())?,
     }
 
     Ok(())
+}
+
+fn subcommand_inventory() -> Vec<Value> {
+    Cli::command()
+        .get_subcommands()
+        .map(|command| {
+            let args = command
+                .get_arguments()
+                .map(|arg| {
+                    json!({
+                        "id": arg.get_id().as_str(),
+                        "long": arg.get_long(),
+                        "required": arg.is_required_set()
+                    })
+                })
+                .collect::<Vec<_>>();
+            json!({
+                "name": command.get_name(),
+                "description": command.get_about().map(|about| about.to_string()).unwrap_or_default(),
+                "args": args
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn info_inventory_includes_every_clap_subcommand() {
+        let reflected_names = Cli::command()
+            .get_subcommands()
+            .map(|command| command.get_name().to_string())
+            .collect::<Vec<_>>();
+        let inventory_names = subcommand_inventory()
+            .into_iter()
+            .map(|entry| entry["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+
+        assert_eq!(inventory_names, reflected_names);
+        assert!(inventory_names.contains(&"info".to_string()));
+    }
 }

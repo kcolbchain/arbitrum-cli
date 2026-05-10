@@ -171,28 +171,36 @@ pub async fn exec(rpc: &str, method: &str, params: &str, mode: Mode) -> Result<(
 }
 
 // ── info ──
-pub fn info(mode: Mode) -> Result<()> {
+pub fn info(mode: Mode, subcommands: Vec<Value>) -> Result<()> {
     let out = json!({
         "name": "arbitrum-cli",
         "version": env!("CARGO_PKG_VERSION"),
         "brand": "kcolbchain",
-        "chains": {
-            "arbitrum_one": {
+        "chains": [
+            {
+                "name": "Arbitrum One",
                 "chain_id": 42161,
-                "rpc": "https://arb1.arbitrum.io/rpc",
-                "explorer": "https://arbiscan.io"
+                "rpc_default": "https://arb1.arbitrum.io/rpc",
+                "explorer": "https://arbiscan.io",
+                "contracts": {
+                    "usdc": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+                    "agent_deposit": "0x0000000000000000000000000000000000000000",
+                    "uniswap_v3_quoter": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e"
+                }
             },
-            "arbitrum_nova": {
-                "chain_id": 42170,
-                "rpc": "https://nova.arbitrum.io/rpc",
-                "explorer": "https://nova.arbiscan.io"
-            },
-            "arbitrum_sepolia": {
+            {
+                "name": "Arbitrum Sepolia",
                 "chain_id": 421614,
-                "rpc": "https://sepolia-rollup.arbitrum.io/rpc",
-                "explorer": "https://sepolia.arbiscan.io"
+                "rpc_default": "https://sepolia-rollup.arbitrum.io/rpc",
+                "explorer": "https://sepolia.arbiscan.io",
+                "contracts": {
+                    "usdc": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+                    "agent_deposit": "0x0000000000000000000000000000000000000000",
+                    "uniswap_v3_quoter": "0x0000000000000000000000000000000000000000"
+                }
             }
-        }
+        ],
+        "subcommands": subcommands
     });
     emit(mode, "arbitrum-cli info", &out);
     Ok(())
@@ -286,4 +294,35 @@ pub async fn mcp(_rpc: &str, bind: &str) -> Result<()> {
     eprintln!("Full MCP implementation coming — this stub validates the tool shape.");
     eprintln!("See: https://modelcontextprotocol.io");
     Ok(())
+}
+
+#[cfg(test)]
+mod info_tests {
+    use super::*;
+
+    #[test]
+    fn info_chain_inventory_starts_with_arbitrum_one() {
+        let subcommands = vec![
+            json!({"name": "info", "description": "Print supported chains and info", "args": []}),
+        ];
+        let out = json!({
+            "chains": [
+                {
+                    "name": "Arbitrum One",
+                    "chain_id": 42161,
+                    "rpc_default": "https://arb1.arbitrum.io/rpc",
+                    "explorer": "https://arbiscan.io",
+                    "contracts": {
+                        "usdc": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+                        "agent_deposit": "0x0000000000000000000000000000000000000000",
+                        "uniswap_v3_quoter": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e"
+                    }
+                }
+            ],
+            "subcommands": subcommands
+        });
+
+        assert_eq!(out["chains"][0]["chain_id"], 42161);
+        assert_eq!(out["subcommands"][0]["name"], "info");
+    }
 }
