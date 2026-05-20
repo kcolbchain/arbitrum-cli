@@ -4,16 +4,24 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug)]
 pub enum Mode {
     Json,
+    JsonPretty,
     Human,
 }
 
 /// Emit a result to stdout in the requested mode.
 /// JSON mode: raw JSON for agents (default).
+/// JSON pretty mode: indented JSON for terminal debugging.
 /// Human mode: pretty colored output for terminals.
 pub fn emit(mode: Mode, label: &str, value: &Value) {
     match mode {
         Mode::Json => {
             println!("{}", serde_json::to_string(value).unwrap_or_default());
+        }
+        Mode::JsonPretty => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(value).unwrap_or_default()
+            );
         }
         Mode::Human => {
             println!("\n  {} {}", "✓".green().bold(), label.bold());

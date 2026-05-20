@@ -33,6 +33,9 @@ cargo install arbitrum-cli
 # Query the latest block (JSON output, agent-ready)
 arbitrum-cli block latest
 
+# Query the latest block with indented JSON for debugging
+arbitrum-cli block latest --pretty
+
 # Check an address balance
 arbitrum-cli balance 0xC75020d5f669F5D15Afcb81b0e5F6d21bCDa9664
 
@@ -72,12 +75,15 @@ All commands default to JSON output. No flags, no ceremony — pipe it into `jq`
 # Agent-friendly
 arbitrum-cli balance 0xC750... | jq .balance_eth
 
+# Indented JSON for humans inspecting agent output
+arbitrum-cli balance 0xC750... --pretty
+
 # Generic RPC for agents — any method, any params
 arbitrum-cli exec eth_chainId --params '[]'
 arbitrum-cli exec eth_getLogs --params '[{"fromBlock":"latest","address":"0x..."}]'
 ```
 
-Use `--human` for colored terminal output when you're debugging.
+Use `--pretty` for indented JSON when you're debugging agent output. Use `--human` for colored terminal output.
 
 ## Create Protocol agent-deposit
 
