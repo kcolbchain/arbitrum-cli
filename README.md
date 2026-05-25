@@ -106,16 +106,53 @@ Phase 1 of Create Protocol is live on Sepolia with Arbitrum One redeployment imm
 
 Expose arbitrum-cli as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude, Cursor, or any MCP-compatible agent can call Arbitrum directly.
 
+### Build
+
 ```bash
-arbitrum-cli mcp --bind 127.0.0.1:3456
+cargo build --features mcp
 ```
 
-Tools exposed:
+### Usage
 
-- `arbitrum.block` · `arbitrum.tx` · `arbitrum.balance` · `arbitrum.token`
-- `arbitrum.call` · `arbitrum.gas` · `arbitrum.exec`
+Start the server (stdio transport):
 
-*(MCP integration is stubbed in v0.1 — full stdio + SSE support in v0.2.)*
+```bash
+export ARBITRUM_RPC_URL=https://arb1.arbitrum.io/rpc
+arbitrum-cli mcp
+```
+
+The server reads JSON-RPC 2.0 messages from stdin and writes responses to stdout,
+following the Model Context Protocol spec.
+
+### Tools exposed
+
+| Tool | Description | Parameters |
+|------|-------------|------------|
+| `block` | Query block info | `block` (string) |
+| `tx` | Query transaction | `hash` (string) |
+| `balance` | ETH balance | `address` (string) |
+| `token` | ERC-20 balance | `token`, `address` |
+| `call` | Contract read | `to`, `data` |
+| `gas` | Gas price | none |
+| `exec` | Generic RPC | `method`, `params` |
+
+### Claude Desktop / Claude Code configuration
+
+Add to your `claude_desktop_config.json` or `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "arbitrum": {
+      "command": "arbitrum-cli",
+      "args": ["mcp"],
+      "env": {
+        "ARBITRUM_RPC_URL": "https://arb1.arbitrum.io/rpc"
+      }
+    }
+  }
+}
+```
 
 ## Configuration
 

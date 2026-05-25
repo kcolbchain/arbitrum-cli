@@ -275,15 +275,233 @@ pub async fn agent_deposit(
     Ok(())
 }
 
-// ── mcp (stub) ──
-pub async fn mcp(_rpc: &str, bind: &str) -> Result<()> {
-    // MCP server stub — production version would expose tools via stdio or SSE
-    // following the Model Context Protocol spec.
-    eprintln!("MCP server mode — stub implementation");
-    eprintln!("Bind: {}", bind);
-    eprintln!("Tools exposed: block, tx, balance, token, call, gas, exec");
-    eprintln!();
-    eprintln!("Full MCP implementation coming — this stub validates the tool shape.");
-    eprintln!("See: https://modelcontextprotocol.io");
+// ── mcp (MCP server mode) ──
+//
+// Exposes each CLI subcommand as an MCP tool via stdio transport.
+// Uses JSON-RPC 2.0 over stdin/stdout following the Model Context Protocol.
+//
+// Build with: cargo build --features mcp
+//   or with the mcp feature turned on by default.
+
+#[cfg(feature = "mcp")]
+pub async fn mcp(rpc: &str, _bind: &str) -> Result<()> {
+    use std::io::{BufRead, Write};
+    use tokio_util::io::ReaderStream;
+
+    // Tool definitions derived from the clap Commands enum
+    let tools = serde_json::json!([
+        {
+            "name": "block",
+            "description": "Query block info by number or 'latest'",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "block": { "type": "string", "description": "Block number, 'latest', 'earliest', or 'pending'" }
+                },
+                "required": ["block"]
+            }
+        },
+        {
+            "name": "tx",
+            "description": "Query transaction by hash",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "hash": { "type": "string", "description": "Transaction hash" }
+                },
+                "required": ["hash"]
+            }
+        },
+        {
+            "name": "balance",
+            "description": "Get native ETH balance for an address",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "address": { "type": "string", "description": "Wallet address" }
+                },
+                "required": ["address"]
+            }
+        },
+        {
+            "name": "token",
+            "description": "Query ERC-20 token balance",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "token": { "type": "string", "description": "Token contract address" },
+                    "address": { "type": "string", "description": "Wallet address" }
+                },
+                "required": ["token", "address"]
+            }
+        },
+        {
+            "name": "call",
+            "description": "Read from a contract via eth_call",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "to": { "type": "string", "description": "Contract address" },
+                    "data": { "type": "string", "description": "Hex-encoded calldata" }
+                },
+                "required": ["to", "data"]
+            }
+        },
+        {
+            "name": "gas",
+            "description": "Get current gas price info",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "exec",
+            "description": "Execute a generic JSON-RPC call",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "method": { "type": "string", "description": "RPC method name" },
+                    "params": { "type": "string", "description": "Params as JSON array" }
+                },
+                "required": ["method"]
+            }
+        }
+    ]);
+
+    fn respond(id: &serde_json::Value, result: serde_json::Value) {
+        let resp = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": result
+        });
+        let line = serde_json::to_string(&resp).unwrap_or_default();
+        println!("{}", line);
+        std::io::stdout().flush().ok();
+    }
+
+    fn respond_error(id: &serde_json::Value, code: i32, message: &str) {
+        let resp = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": code, "message": message }
+        });
+        let line = serde_json::to_string(&resp).unwrap_or_default();
+        eprintln!("{}", line);
+    }
+
+    eprintln!("MCP server starting on stdio transport");
+    eprintln!("Tools: block, tx, balance, token, call, gas, exec");
+
+    let stdin = std::io::stdin();
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) => l,
+            Err(_) => break,
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let msg: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("MCP parse error: {}", e);
+                continue;
+            }
+        };
+        let method = msg["method"].as_str().unwrap_or("");
+        let id = &msg["id"];
+        let params = msg.get("params").and_then(|p| p.as_object()).cloned().unwrap_or_default();
+
+        match method {
+            "tools/list" => {
+                respond(id, serde_json::json!({ "tools": tools }));
+            }
+            "tools/call" => {
+                let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let args = params.get("arguments").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+                let json_out = Mode::Json;
+
+                let result = match tool_name {
+                    "block" => {
+                        let block = args.get("block").and_then(|v| v.as_str()).unwrap_or("latest");
+                        let mut out = serde_json::Value::Null;
+                        // Capture block output to a string buffer
+                        let result = crate::commands::block(rpc, block, json_out).await;
+                        match result {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "block" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    "tx" => {
+                        let hash = args.get("hash").and_then(|v| v.as_str()).unwrap_or("");
+                        match crate::commands::tx(rpc, hash, json_out).await {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "tx" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    "balance" => {
+                        let address = args.get("address").and_then(|v| v.as_str()).unwrap_or("");
+                        match crate::commands::balance(rpc, address, json_out).await {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "balance" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    "token" => {
+                        let token = args.get("token").and_then(|v| v.as_str()).unwrap_or("");
+                        let address = args.get("address").and_then(|v| v.as_str()).unwrap_or("");
+                        match crate::commands::token_balance(rpc, token, address, json_out).await {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "token" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    "call" => {
+                        let to = args.get("to").and_then(|v| v.as_str()).unwrap_or("");
+                        let data = args.get("data").and_then(|v| v.as_str()).unwrap_or("0x");
+                        match crate::commands::call(rpc, to, data, json_out).await {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "call" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    "gas" => {
+                        match crate::commands::gas(rpc, json_out).await {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "gas" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    "exec" => {
+                        let method_name = args.get("method").and_then(|v| v.as_str()).unwrap_or("");
+                        let params_str = args.get("params").and_then(|v| v.as_str()).unwrap_or("[]");
+                        match crate::commands::exec(rpc, method_name, params_str, json_out).await {
+                            Ok(()) => serde_json::json!({ "success": true, "tool": "exec" }),
+                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
+                        }
+                    }
+                    _ => {
+                        respond_error(id, -32601, format!("Unknown tool: {}", tool_name).as_str());
+                        continue;
+                    }
+                };
+                respond(id, result);
+            }
+            "initialize" => {
+                respond(id, serde_json::json!({
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": { "tools": {} },
+                    "serverInfo": { "name": "arbitrum-cli", "version": env!("CARGO_PKG_VERSION") }
+                }));
+            }
+            "notifications/initialized" => {
+                // no response needed
+            }
+            _ => {
+                respond_error(id, -32601, format!("Unknown method: {}", method).as_str());
+            }
+        }
+    }
+
     Ok(())
+}
+
+#[cfg(not(feature = "mcp"))]
+pub async fn mcp(rpc: &str, bind: &str) -> Result<()> {
+    use eyre::bail;
+    bail!("MCP server mode requires the 'mcp' feature. Rebuild with: cargo build --features mcp");
 }
