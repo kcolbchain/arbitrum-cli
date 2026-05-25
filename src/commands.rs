@@ -417,62 +417,55 @@ pub async fn mcp(rpc: &str, _bind: &str) -> Result<()> {
             "tools/call" => {
                 let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 let args = params.get("arguments").and_then(|v| v.as_object()).cloned().unwrap_or_default();
-                let json_out = Mode::Json;
+                let capture_out = Mode::Capture;
+                let run_tool = |tool_fn: &str, fut: impl std::future::Future<Output = Result<()>>| async move {
+                    match fut.await {
+                        Ok(()) => {
+                            let captured = crate::output::take_captured();
+                            if let Some(json_str) = captured {
+                                if let Ok(val) = serde_json::from_str::<Value>(&json_str) {
+                                    serde_json::json!({ "success": true, "tool": tool_fn, "data": val })
+                                } else {
+                                    serde_json::json!({ "success": true, "tool": tool_fn, "raw": json_str })
+                                }
+                            } else {
+                                serde_json::json!({ "success": true, "tool": tool_fn })
+                            }
+                        }
+                        Err(e) => serde_json::json!({ "success": false, "tool": tool_fn, "error": e.to_string() }),
+                    }
+                };
 
                 let result = match tool_name {
                     "block" => {
                         let block = args.get("block").and_then(|v| v.as_str()).unwrap_or("latest");
-                        let mut out = serde_json::Value::Null;
-                        // Capture block output to a string buffer
-                        let result = crate::commands::block(rpc, block, json_out).await;
-                        match result {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "block" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("block", crate::commands::block(rpc, block, capture_out)).await
                     }
                     "tx" => {
                         let hash = args.get("hash").and_then(|v| v.as_str()).unwrap_or("");
-                        match crate::commands::tx(rpc, hash, json_out).await {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "tx" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("tx", crate::commands::tx(rpc, hash, capture_out)).await
                     }
                     "balance" => {
                         let address = args.get("address").and_then(|v| v.as_str()).unwrap_or("");
-                        match crate::commands::balance(rpc, address, json_out).await {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "balance" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("balance", crate::commands::balance(rpc, address, capture_out)).await
                     }
                     "token" => {
                         let token = args.get("token").and_then(|v| v.as_str()).unwrap_or("");
                         let address = args.get("address").and_then(|v| v.as_str()).unwrap_or("");
-                        match crate::commands::token_balance(rpc, token, address, json_out).await {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "token" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("token", crate::commands::token_balance(rpc, token, address, capture_out)).await
                     }
                     "call" => {
                         let to = args.get("to").and_then(|v| v.as_str()).unwrap_or("");
                         let data = args.get("data").and_then(|v| v.as_str()).unwrap_or("0x");
-                        match crate::commands::call(rpc, to, data, json_out).await {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "call" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("call", crate::commands::call(rpc, to, data, capture_out)).await
                     }
                     "gas" => {
-                        match crate::commands::gas(rpc, json_out).await {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "gas" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("gas", crate::commands::gas(rpc, capture_out)).await
                     }
                     "exec" => {
                         let method_name = args.get("method").and_then(|v| v.as_str()).unwrap_or("");
                         let params_str = args.get("params").and_then(|v| v.as_str()).unwrap_or("[]");
-                        match crate::commands::exec(rpc, method_name, params_str, json_out).await {
-                            Ok(()) => serde_json::json!({ "success": true, "tool": "exec" }),
-                            Err(e) => serde_json::json!({ "success": false, "error": e.to_string() }),
-                        }
+                        run_tool("exec", crate::commands::exec(rpc, method_name, params_str, capture_out)).await
                     }
                     _ => {
                         respond_error(id, -32601, format!("Unknown tool: {}", tool_name).as_str());
