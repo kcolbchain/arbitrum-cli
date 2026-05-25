@@ -1,19 +1,32 @@
 use colored::Colorize;
 use serde_json::Value;
+use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Mode {
     Json,
     Human,
+    Capture,
 }
 
-/// Emit a result to stdout in the requested mode.
-/// JSON mode: raw JSON for agents (default).
-/// Human mode: pretty colored output for terminals.
+thread_local! {
+    static CAPTURE: RefCell<Option<String>> = RefCell::new(None);
+}
+
+pub fn take_captured() -> Option<String> {
+    CAPTURE.with(|c| c.borrow_mut().take())
+}
+
 pub fn emit(mode: Mode, label: &str, value: &Value) {
     match mode {
         Mode::Json => {
             println!("{}", serde_json::to_string(value).unwrap_or_default());
+        }
+        Mode::Capture => {
+            let s = serde_json::to_string(value).unwrap_or_default();
+            CAPTURE.with(|c| {
+                *c.borrow_mut() = Some(s);
+            });
         }
         Mode::Human => {
             println!("\n  {} {}", "✓".green().bold(), label.bold());
