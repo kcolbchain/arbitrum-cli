@@ -10,7 +10,7 @@ mod rpc;
     name = "arbitrum-cli",
     version,
     about = "Agent-first Arbitrum CLI — JSON in, JSON out, MCP-compatible",
-    long_about = "A single Rust binary to query Arbitrum, interact with contracts, monitor events, and expose an MCP server for AI agents. Default output is JSON (agent-friendly). Use --human for pretty terminal output."
+    long_about = "A single Rust binary to query Arbitrum, interact with contracts, monitor events, and expose an MCP server for AI agents. Default output is JSON (agent-friendly). Use --human for pretty terminal output or --pretty for indented JSON."
 )]
 struct Cli {
     /// RPC URL (default: https://arb1.arbitrum.io/rpc)
@@ -20,6 +20,10 @@ struct Cli {
     /// Pretty-print output for humans instead of raw JSON
     #[arg(long, global = true)]
     human: bool,
+
+    /// Indented JSON output (2-space), distinct from --human
+    #[arg(long, global = true)]
+    pretty: bool,
 
     #[command(subcommand)]
     command: Commands,
@@ -124,7 +128,9 @@ async fn main() -> eyre::Result<()> {
     let rpc_url = cli
         .rpc
         .unwrap_or_else(|| "https://arb1.arbitrum.io/rpc".to_string());
-    let out_mode = if cli.human {
+    let out_mode = if cli.pretty {
+        output::Mode::Pretty
+    } else if cli.human {
         output::Mode::Human
     } else {
         output::Mode::Json
