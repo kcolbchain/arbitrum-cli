@@ -1,5 +1,5 @@
 use crate::agent_deposit::{
-    self, agent_deposit_address, encode_address_call, encode_uint256_call, fetch_chain_id,
+    agent_deposit_address, encode_uint256_call, fetch_chain_id,
     format_balance_response, format_unsigned_tx, read_balance, read_registered, selectors, Action,
 };
 use crate::output::{emit, Mode};
@@ -382,10 +382,6 @@ pub async fn agent_deposit(
             emit(mode, label, &out);
         }
     }
-
-    // Silence "unused import" if the module-private helpers change shape in
-    // the future — these re-exports document the full surface used here.
-    let _ = (agent_deposit::selectors::BALANCE_OF, encode_address_call);
 
     Ok(())
 }
