@@ -2,6 +2,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 mod agent_deposit;
 mod commands;
+mod cr8;
 mod output;
 mod rpc;
 
@@ -21,12 +22,26 @@ struct Cli {
     #[arg(long, global = true)]
     human: bool,
 
+    /// Wallet address (Switchboard wallet ID)
+    #[arg(long, global = true, env = "SWITCHBOARD_WALLET")]
+    wallet: Option<String>,
+
+    /// Network name (default: arbitrum-sepolia)
+    #[arg(long, global = true, default_value = "arbitrum-sepolia")]
+    network: String,
+
     #[command(subcommand)]
     command: Commands,
 }
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Create protocol agent client
+    Cr8 {
+        #[command(subcommand)]
+        command: crate::cr8::Cr8Commands,
+    },
+
     /// Query block info by number or "latest"
     Block {
         /// Block number (or "latest", "earliest", "pending")
@@ -161,6 +176,7 @@ async fn main() -> eyre::Result<()> {
             .await?
         }
         Commands::Info => commands::info(out_mode, Cli::command())?,
+        Commands::Cr8 { command } => cr8::handle_cr8_commands(command, &rpc_url, cli.wallet.as_deref(), out_mode).await?,
     }
 
     Ok(())

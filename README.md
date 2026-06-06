@@ -61,6 +61,7 @@ arbitrum-cli block latest --human
 | `watch blocks` | Stream new blocks (polling) |
 | `exec <method> --params '[...]'` | Generic RPC passthrough |
 | `agent-deposit <address> --action ...` | Create Protocol AgentDeposit — balance, deposit, withdraw, registered |
+| `cr8 <verb> ...` | Create Protocol execution engine tasks. [Spec](https://github.com/create-protocol/cr8/blob/main/specs/arbitrum-cli-cr8-subcommand.md) |
 | `mcp` | Start MCP server for AI agents |
 | `info` | List supported Arbitrum chains |
 
@@ -101,6 +102,23 @@ arbitrum-cli agent-deposit 0xC750... --action withdraw --amount 500000
 The AgentDeposit contract address is resolved automatically per chain (Arbitrum One, Arbitrum Sepolia). Override with `--contract 0x…` for forks or staging deployments.
 
 Phase 1 of Create Protocol is live on Sepolia with Arbitrum One redeployment imminent — see [createprotocol.org](https://createprotocol.org).
+
+## Create Protocol `cr8` Execution Engine
+
+The `cr8` subcommand implements the [Create Protocol Execution Engine Specification](https://github.com/create-protocol/cr8/blob/main/specs/arbitrum-cli-cr8-subcommand.md). It is used for tasks, registrations, balances, and payouts.
+
+```bash
+# Register an agent
+arbitrum-cli cr8 register --address 0xAgent... --profile profile.json
+
+# Check balance
+arbitrum-cli cr8 balance --agent 17
+
+# List tasks
+arbitrum-cli cr8 tasks list --agent 17 --status open
+```
+
+These commands stream strictly typed JSON outputs designed for direct parsing by other processes and MCP environments. Mutating actions require the `--wallet` flag.
 
 ## MCP server
 
