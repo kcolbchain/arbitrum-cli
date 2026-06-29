@@ -2,6 +2,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 
 mod agent_deposit;
 mod commands;
+mod mcp;
 mod output;
 mod rpc;
 
@@ -83,12 +84,12 @@ enum Commands {
         params: String,
     },
 
-    /// Start an MCP server exposing arbitrum-cli as tools for AI agents
-    Mcp {
-        /// Bind address
-        #[arg(long, default_value = "127.0.0.1:3456")]
-        bind: String,
-    },
+    /// Start an MCP server (over stdio) exposing arbitrum-cli as tools for AI agents
+    ///
+    /// Speaks the Model Context Protocol over JSON-RPC 2.0 on stdin/stdout —
+    /// the transport MCP hosts (Claude Desktop, Cursor, …) use to launch tool
+    /// servers. Handles initialize, tools/list, and tools/call.
+    Mcp,
 
     /// Interact with Create Protocol AgentDeposit on Arbitrum
     ///
@@ -143,7 +144,7 @@ async fn main() -> eyre::Result<()> {
         Commands::Exec { method, params } => {
             commands::exec(&rpc_url, &method, &params, out_mode).await?
         }
-        Commands::Mcp { bind } => commands::mcp(&rpc_url, &bind).await?,
+        Commands::Mcp => commands::mcp(&rpc_url).await?,
         Commands::AgentDeposit {
             address,
             action,

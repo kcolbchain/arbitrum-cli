@@ -61,7 +61,7 @@ arbitrum-cli block latest --human
 | `watch blocks` | Stream new blocks (polling) |
 | `exec <method> --params '[...]'` | Generic RPC passthrough |
 | `agent-deposit <address> --action ...` | Create Protocol AgentDeposit — balance, deposit, withdraw, registered |
-| `mcp` | Start MCP server for AI agents |
+| `mcp` | Start MCP server (stdio) for AI agents |
 | `info` | List supported Arbitrum chains |
 
 ## Agent mode
@@ -104,18 +104,42 @@ Phase 1 of Create Protocol is live on Sepolia with Arbitrum One redeployment imm
 
 ## MCP server
 
-Expose arbitrum-cli as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude, Cursor, or any MCP-compatible agent can call Arbitrum directly.
+Expose arbitrum-cli as a [Model Context Protocol](https://modelcontextprotocol.io) server so Claude, Cursor, or any MCP-compatible agent can call Arbitrum directly. The server speaks JSON-RPC 2.0 over **stdio** — the transport MCP hosts use when they launch a tool binary.
 
 ```bash
-arbitrum-cli mcp --bind 127.0.0.1:3456
+arbitrum-cli mcp
 ```
 
-Tools exposed:
+It handles `initialize`, `tools/list`, `tools/call`, and `ping`. Tools exposed:
 
 - `arbitrum.block` · `arbitrum.tx` · `arbitrum.balance` · `arbitrum.token`
 - `arbitrum.call` · `arbitrum.gas` · `arbitrum.exec`
 
-*(MCP integration is stubbed in v0.1 — full stdio + SSE support in v0.2.)*
+Each tool advertises a JSON Schema for its arguments and returns its result as both a text `content` block and `structuredContent`. Pass a custom endpoint with `--rpc <url>` or the `ARBITRUM_RPC_URL` env var.
+
+Wire it into an MCP host (e.g. Claude Desktop's `claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "arbitrum": {
+      "command": "arbitrum-cli",
+      "args": ["mcp"],
+      "env": { "ARBITRUM_RPC_URL": "https://arb1.arbitrum.io/rpc" }
+    }
+  }
+}
+```
+
+You can also drive it by hand — one JSON-RPC request per line on stdin:
+
+```bash
+printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"arbitrum.gas","arguments":{}}}' \
+  | arbitrum-cli mcp
+```
 
 ## Configuration
 

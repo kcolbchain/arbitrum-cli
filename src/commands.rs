@@ -380,15 +380,12 @@ pub async fn agent_deposit(
     Ok(())
 }
 
-// ── mcp (stub) ──
-pub async fn mcp(_rpc: &str, bind: &str) -> Result<()> {
-    // MCP server stub — production version would expose tools via stdio or SSE
-    // following the Model Context Protocol spec.
-    eprintln!("MCP server mode — stub implementation");
-    eprintln!("Bind: {bind}");
-    eprintln!("Tools exposed: block, tx, balance, token, call, gas, exec");
-    eprintln!();
-    eprintln!("Full MCP implementation coming — this stub validates the tool shape.");
-    eprintln!("See: https://modelcontextprotocol.io");
-    Ok(())
+// ── mcp ──
+//
+// Run a real Model Context Protocol server over stdio. MCP hosts (Claude
+// Desktop, Cursor, …) spawn this binary and speak JSON-RPC 2.0 on
+// stdin/stdout. The protocol surface (initialize / tools/list / tools/call)
+// and tool execution live in `crate::mcp`; this is just the entry point.
+pub async fn mcp(rpc: &str) -> Result<()> {
+    crate::mcp::serve_stdio(rpc).await
 }
